@@ -6,6 +6,7 @@ import Header from "./components/Header";
 import Suncicle from "./components/Suncicle";
 import Title from "./components/Title";
 import CardDays from './components/CardDays';
+import HourlyForcast from './components/HourlyForcarst';
 import WeatherDetails from './components/WeatherDetails';
 
 import{Navigation,
@@ -29,6 +30,7 @@ import{Navigation,
       Gauge,
       Thermometer
     } from "./components/Icones"
+import { log } from 'console';
 
 export default function Home() {
 
@@ -58,41 +60,75 @@ export default function Home() {
     '13n': Snowflake,
   }
   const week = [
-    "Sunday",
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday"
+    "Sun",
+    "Mon",
+    "Tue",
+    "Wed",
+    "Thu",
+    "Fri",
+    "Sat"
   ];
 
   const agora = new Date();
 
   const todayIndex = agora.getDay();
 
-  const days = Array.from({ length: 5 }, (_, index) => {
-    return week[(todayIndex + 1 + index) % 7];
-  });
+  // const days = Array.from({ length: 7 }, (_, index) => {
+  //   return week[(todayIndex + index) % 7];
+  // });
+
+  const [isCelcius, setCelcius] = useState(true)
   const [city, setCity] = useState('None')
   const [country, setCountry] = useState('None')
-  const [lat, setLat] = useState(-23.5505)
-  const [lon, setLon] = useState(-46.6333)
+  const [lat, setLat] = useState<number>(-23.5505)
+  const [lon, setLon] = useState<number>(-46.6333)
   const [iconCode, setIconCode] = useState('01d')
-  const [temp, setTemp] = useState(0)
-  const [maxTemp, setMaxTemp] = useState(0)
-  const [minTemp, setMinTemp] = useState(0)
-  const [feelsLike, setFeelsLike] = useState(0)
+  const [temp, setTemp] = useState<number>(0)
+  const [maxTemp, setMaxTemp] = useState<number>(0)
+  const [minTemp, setMinTemp] = useState<number>(0)
+  const [feelsLike, setFeelsLike] = useState<number>(0)
   const [desc, setDesc] = useState('None')
-  const [WS, setWS] = useState(0)
+  const [WS, setWS] = useState<number>(0)
   const [humidity, setHumidity] = useState(0)
   const [uv, setUV] = useState<number>(0)
   const [visibility, setVisibility] = useState<number>(0)
   const [dew, setDew] = useState<number>(0)
   const [locationLoaded, setLocationLoaded] = useState(false);
+  const [hourlyForcast, setHourlyForcast] = useState<HourlyForecast[]>([])
+  const [dailyForcast, setDailyForcast] = useState<DailyForcast[]>([])
 
-  let WeatherIcon = iconCode in weathericones ? weathericones[iconCode as keyof typeof weathericones] : Cloud
+  type HourlyForecast = {
+    dt_txt: string
+    dt : number
+    main : { temp : number }
+    weather : { 
+      icon: string
+    }[]
+  }
+  type DailyForcast = {
+    dt_txt: string
+    dt : number
+    main : { temp : number }
+    weather : { 
+      icon: string
+    }[]
+  }
 
+  function handleCelcius(){
+    setCelcius(true)
+  }
+  function handleFahrenheit(){
+    setCelcius(false)
+  }
+
+  function getWeatherIcon(code: string) {
+    return code in weathericones
+        ? weathericones[code as keyof typeof weathericones]
+        : Cloud
+  }
+  const WeatherIcon = getWeatherIcon(iconCode)
+
+  // CurrentLocation data
   useEffect(()=>{
     fetch('https://free.freeipapi.com/api/v1/json')
     .then( responnse => responnse.json())
@@ -107,16 +143,40 @@ export default function Home() {
     })
   },[])
 
-  const currentWeatherEndpoint : string = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=acd126cb1b8c63520fa45c6f0f32164a`
+  const apiKey= 'acd126cb1b8c63520fa45c6f0f32164a'
 
+  let units = isCelcius? "metric" : "imperial"
+  let speedUnit = isCelcius? "m/s" : "mph"
+
+  const dailyEndpoint = `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${apiKey}&units=${units}`
+
+  const hourlyEndpoint = `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&cnt=8&units=${units}&appid=${apiKey}`
+
+  const currentWeatherEndpoint : string = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=${units}&appid=${apiKey}`
+
+  // daily data
+useEffect(() => {
+  if (!locationLoaded) return;
+
+  const fetchForecast = (endpoint : string, setForecast : any) => {
+    fetch(endpoint)
+      .then(response => response.json())
+      .then(data => setForecast(data.list));
+  };
+
+  fetchForecast(dailyEndpoint, setDailyForcast);
+  fetchForecast(hourlyEndpoint, setHourlyForcast);
+
+}, [locationLoaded, isCelcius]);
+
+  // current weather data
   useEffect(()=>{
     if (!locationLoaded) return;
 
     fetch(currentWeatherEndpoint)
     .then( response => response.json())
     .then( data => {
-    
-    console.log(data)
+
     setMaxTemp(Math.round(data.main.temp_max))
     setMinTemp(Math.round(data.main.temp_min))
     setFeelsLike(Math.round(data.main.feels_like))
@@ -130,6 +190,7 @@ export default function Home() {
     
   }, [currentWeatherEndpoint, locationLoaded])
 
+  // current uvindex
   useEffect(()=>{
     if (!locationLoaded) return;
     fetch(`https://currentuvindex.com/api/v1/uvi?latitude=${lat}&longitude=${lon}`)
@@ -138,10 +199,28 @@ export default function Home() {
       setUV(data.now.uvi)
     })
   })
+
+  function formatHour(time: string) {
+    const [, hour] = time.split(" ")
+    const [hours,_] = hour.split(":").map(Number)
+
+    return `${hours % 12 || 12} ${hours >= 12 ? "PM" : "AM"}`
+  }
+
+
+ function formatDate(date: string) {
+  const dateObj = new Date(date.replace(" ", "T"));
+
+  return dateObj.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
+}
+
   function getUVLevel(uv:number) : string{
     if(uv < 3) return "Low"
     if(uv < 6) return "Moderate"
-    if(uv < 3) return "High"
+    if(uv < 8) return "High"
     if(uv < 11) return "Very High"
 
     return "Extreme"
@@ -152,49 +231,47 @@ export default function Home() {
     if(humidity < 61) return "Comfortable"
     if(humidity < 71) return "Slightly Humid"
     if(humidity < 81) return "Humid"
-    if(humidity < 101) return "Very Humid"
 
     return "Very Humid"
   }
   function getDewPointLevel(dew: number): string {
-  if (dew < 10) return "Dry"
-  if (dew < 13) return "Comfortable"
-  if (dew < 16) return "Slightly Humid"
-  if (dew < 19) return "Humid"
-  if (dew < 22) return "Very Humid"
-  if (dew < 24) return "Oppressive"
+    if (isCelcius? dew < 10 : dew < 50) return "Dry"
+    if (isCelcius? dew < 13 : dew < 56) return "Comfortable"
+    if (isCelcius? dew < 16 : dew < 62) return "Slightly Humid"
+    if (isCelcius? dew < 19 : dew < 67) return "Humid"
+    if (isCelcius? dew < 22 : dew < 72) return "Very Humid"
+    if (isCelcius? dew < 24 : dew < 75) return "Oppressive"
 
-  return "Extremely Oppressive"
-}
-function getVisibilityLevel(visibility: number): string {
-  const km = visibility / 1000;
+    return "Extremely Oppressive"
+  }
 
-  if (km < 1) return "Very Poor";
-  if (km < 4) return "Poor";
-  if (km < 10) return "Moderate";
-  if (km <= 20) return "Good";
+  function getVisibilityLevel(visibility: number): string {
+    const km = visibility / 1000;
 
-  return "Excellent";
-}
+    if (km < 1) return "Very Poor";
+    if (km < 4) return "Poor";
+    if (km < 10) return "Moderate";
+    if (km <= 20) return "Good";
+
+    return "Excellent";
+  }
   
-
   function calculatedDewPoint(temp:number, humidity:number) : number{
-    const gamma =
-    Math.log(humidity / 100) +
-    (17.625 * temp) / (243.04 + temp);
+
+    const gamma = Math.log(humidity / 100) + (17.625 * temp) / (243.04 + temp);
 
     return (243.04 * gamma) / (17.625 - gamma);
   }
   useEffect(()=>{
     setDew(Math.round(calculatedDewPoint(temp, humidity)))
   }, [temp, humidity])
-  
+    
   const weatherDetails = [
     {
         descricao: 'SW',
         icone: Wind,
         name: 'Wind',
-        state: `${WS} km/h`
+        state: `${WS} ${speedUnit}`
     },
     {
         descricao: getHumtyLevel(humidity),
@@ -221,9 +298,15 @@ function getVisibilityLevel(visibility: number): string {
         state: `${dew}°`
     }
 ];
+
+const style = 'text-[0.75rem] lg:text-[0.8rem] tracking-widest text-(--cor-borda) capitalize' //Small gray later
+
   return (
       <>
-        <Header/>
+        <Header onCelcius = {handleCelcius}
+                onFahrenheit = {handleFahrenheit}
+                isCelcius = {isCelcius}
+        />
         <main className="  px-[30px] md:px-[40px] lg:px-[65px] ">
           <div className=" mt-[80px]">
             <section className="min-h-[calc(100vh-83px)]  space-y-[25px] flex flex-col justify-center">
@@ -263,7 +346,7 @@ function getVisibilityLevel(visibility: number): string {
                 <div className="flex justify-between mt-[35px]">
                   <section className="text-[0.8125rem] lg:text-[1rem] text-(--cor-borda) flex flex-wrap space-x-[30px]">
                     <span >
-                    {WS} Km/h SW
+                    {WS} {speedUnit} SW
                     </span>
                     <span>
                       {humidity}% humidity
@@ -284,11 +367,29 @@ function getVisibilityLevel(visibility: number): string {
             </header>
             
             <section className="grid lg:grid-cols-[1.5fr_1fr] md:grid-cols-[1fr_1fr] gap-[25px] mt-[30px]">
-              <section className="border rounded-3xl p-[25px]">
-                <Title subTitle= "Next 12 Hours" title = "Hourly forecast" icone={Clock}/>
-                <main>
-
+              <section className="border rounded-3xl p-[25px] min-w-0">
+                <Title subTitle= "Next 24 Hours" title = "Hourly forecast" icone={Clock} />
+                <main className='mt-[45px] flex w-full min-w-0 overflow-x-auto border divide-x border-(--cor-borda) divide-(--cor-borda) scrollbar-thin'>
+                      
+                    {hourlyForcast.map((item, index) => {
+                      const WeatherIcon = getWeatherIcon(item.weather[0].icon)
+                      return(
+                        <HourlyForcast
+                          key={item.dt}
+                          style={style}
+                          temp={item.main.temp}
+                          hora={
+                            index==0? "Now":formatHour(item.dt_txt)
+                          }
+                          icone={WeatherIcon}
+                          iconeStyle = {
+                            index==0? "text-(--cor-amarelo-sol)": "text-(--cor-borda)" 
+                          }
+                          />
+                      )
+                    })}
                 </main>
+               
               </section>
 
               <Suncicle latitude={lat} longitude={lon} hora={agora} />
@@ -297,11 +398,28 @@ function getVisibilityLevel(visibility: number): string {
 
           <section className="grid lg:grid-cols-[1fr_2fr] gap-[25px] mt-[30px]">
             <aside className="border rounded-3xl p-[25px]">
-              <Title subTitle= "Plan ahead" title = "7-day forecast" icone={Compass}/>
+              <Title subTitle= "Plan ahead" title = "5-day forecast" icone={Compass}/>
               <aside className='mt-[45px]'>
-                {Array.from({ length: 7 }).map((_, index) => (
-                  <CardDays key={index} />
-                ))}
+                {
+                  dailyForcast
+                    .filter((_, index) => index % 8 === 0)
+                    .map((item, index) =>{
+                      let day = week[(todayIndex + 1 + index) % 7];
+                      const WeatherIcon = getWeatherIcon(item.weather[0].icon)
+
+                      return(
+                        <CardDays 
+                          key={item.dt} 
+                          style={style}
+                          temp={Math.round(item.main.temp)}
+                          day = {index==0? "Tomorrow": day}
+                          icone={WeatherIcon}
+                          date={formatDate(item.dt_txt)}
+                        />
+                      )
+                  })
+                }
+
               </aside>
             </aside>
 
@@ -315,6 +433,7 @@ function getVisibilityLevel(visibility: number): string {
                         icone={detail.icone}
                         name={detail.name}
                         state={detail.state}
+                        style={style}
                     />
                 ))}
               </aside>

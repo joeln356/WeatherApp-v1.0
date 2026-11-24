@@ -9,7 +9,7 @@ type Props = {
 export default function Title({subTitle, title, icone: Icone  }: Props){
     
     return(
-        <header className="flex items-center justify-between mb-[20]">
+        <header className="flex items-center justify-between mb-[20] w-full">
             <div className="space-y-[10px]">
                 <div className="uppercase text-[0.75rem] lg:text-[0.8rem] font-medium tracking-widest text-(--cor-borda)">
                     {subTitle}

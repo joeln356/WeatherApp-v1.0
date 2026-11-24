@@ -3,12 +3,14 @@ import type { LucideIcon } from "lucide-react";
 type Props = {
     descricao: string;
     name: string
-    icone: LucideIcon
     state: string
+    style: string
+    icone: LucideIcon
+    
 }
 
 
-export default function WeatherDetails( {descricao, name, state, icone: Icone}:Props){
+export default function WeatherDetails( {descricao, name, state, icone: Icone, style}:Props){
     return(
 
         <main className='border border-transparent border-b-(--cor-borda) pb-[20px]  mt-[20px] flex justify-between items-center'>
@@ -17,14 +19,11 @@ export default function WeatherDetails( {descricao, name, state, icone: Icone}:P
                     <Icone size={17}/>
                 </div>
                 <div>
-                    <p className="text-[0.75rem] lg:text-[0.8rem] tracking-widest text-(--cor-borda) mb-[10px] capitalize">{name}</p>
+                    <p className={`${style}`}>{name}</p>
                     <p className="text-white font-bold">{state}</p>
-                    
                 </div>
             </div>
-            <div className="text-[0.75rem] lg:text-[0.8rem] tracking-widest text-(--cor-borda) mb-[10px] capitalize">
-                {descricao}
-            </div>
+            <div className={`${style}`}> {descricao} </div>
         </main>
     )
 }

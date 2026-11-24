@@ -1,38 +1,44 @@
 "use client"
+type Props = {
+    onCelcius: () => void;
+    onFahrenheit: () => void;
+    isCelcius: boolean
 
-import{CloudSun, Search, LocateFixed} from "./Icones"
-import { useState, useRef, useEffect } from "react"
+}
+
+import{CloudSun, Search} from "./Icones"
+import { useState, useRef, useEffect, } from "react"
 
 
-export default function Header(){
+export default function Header({onCelcius, isCelcius, onFahrenheit}: Props){
     
-    const [isCelcius, setCelcius] = useState(true)
+    
     const [isSearchOpen, setIsSearchOpen] = useState(false);
-        const [pageWidth, setPageWidth] = useState(0)
-        const [isWidthMaior, setisWidthMaior] = useState(false)
+    const [pageWidth, setPageWidth] = useState(0)
+    const [isWidthMaior, setisWidthMaior] = useState(false)
 
-        const searchRef = useRef<HTMLDivElement>(null)
+    const searchRef = useRef<HTMLDivElement>(null)
 
-        useEffect(()=>{
+    useEffect(()=>{
+        setPageWidth(window.innerWidth)
+        
+        const handleResize = ()=>{
             setPageWidth(window.innerWidth)
-            
-            const handleResize = ()=>{
-                setPageWidth(window.innerWidth)
-            }
-            window.addEventListener('resize', handleResize)
-            return () => {
-                window.removeEventListener("resize", handleResize)
-            }
-        }, [])
-
-        function layoutWidth(){
-            
-            if(pageWidth <= 768){
-                return setIsSearchOpen(!isSearchOpen)
-            }else{
-                return setisWidthMaior(!isWidthMaior)
-            }
         }
+        window.addEventListener('resize', handleResize)
+        return () => {
+            window.removeEventListener("resize", handleResize)
+        }
+    }, [])
+
+    function layoutWidth(){
+        
+        if(pageWidth <= 768){
+            return setIsSearchOpen(!isSearchOpen)
+        }else{
+            return setisWidthMaior(!isWidthMaior)
+        }
+    }
 
     useEffect(()=>{
         function handleClickOutside(event : PointerEvent){
@@ -51,7 +57,13 @@ export default function Header(){
         }
     }, [])
 
-
+    function handleSubmit(e : any){
+        e.preventDefault();
+    
+        const formData = new FormData(e.target);
+        let cidade = formData.get("City")
+        console.log(cidade)
+    }
     return(
         <header className="flex  justify-between items-center p-[30px] md:px-[40px] lg:px-[65px] fixed w-full">
 
@@ -77,9 +89,9 @@ export default function Header(){
 
                 {/* °C & °F  */}
                 <div className={ isSearchOpen? "opacity-0 invisible max-w-0":"flex justify-center items-center border rounded-3xl border-(--cor-borda) p-[6px] overflow-hidden "}>
-                    <button onClick={()=>setCelcius(true)} className={isCelcius ? "text-[11px] bg-white px-[10px] rounded-2xl cursor-pointer" : "text-[11px] px-[10px] rounded-2xl cursor-pointer text-(--cor-borda) hover:text-white"}>°C</button>
+                    <button onClick={()=>onCelcius()} className={isCelcius ? "text-[11px] bg-white px-[10px] rounded-2xl cursor-pointer" : "text-[11px] px-[10px] rounded-2xl cursor-pointer text-(--cor-borda) hover:text-white"}>°C</button>
 
-                    <button onClick={()=>setCelcius(false)} className={isCelcius ? "text-[11px] px-[10px] rounded-2xl cursor-pointer text-(--cor-borda) hover:text-white" : "text-[11px] bg-white px-[10px] rounded-2xl cursor-pointer" }>°F</button>
+                    <button onClick={()=>onFahrenheit()} className={isCelcius ? "text-[11px] px-[10px] rounded-2xl cursor-pointer text-(--cor-borda) hover:text-white" : "text-[11px] bg-white px-[10px] rounded-2xl cursor-pointer" }>°F</button>
                 </div>
 
                 <div className={isWidthMaior? "border rounded-3xl flex items-center  border-(--cor-borda) p-[10px] gap-[6px] w-full flex-1  md:w-[350px] duration-400": "border rounded-3xl flex items-center border-(--cor-borda) p-[10px] gap-[6px] w-full flex-1 md:w-[250px] duration-400 cursor-pointer"} ref={searchRef}>
@@ -88,17 +100,18 @@ export default function Header(){
                         <Search size={15} className="text-white cursor-pointer"/>
                     </label>
 
-                    <input
-                        type="text"
-                        id="Search" 
-                        placeholder={isWidthMaior? "Search a city":""}
-                        onClick={()=>setisWidthMaior(true)}
-                    //  disabled={isWidthMaior? false : true}
-                        className={isSearchOpen? "block w-full text-white outline-none h-[20px] text-sm cursor-pointer":"hidden md:block w-[200px] outline-none text-white h-[20px] text-sm cursor-pointer" } />
+                    <form onSubmit={handleSubmit}>
+                        <input
+                            type="text"
+                            id="Search"
+                            name="City"
+                            placeholder={isWidthMaior? "Search a city":""}
+                            onClick={()=>setisWidthMaior(true)}
+                            className={isSearchOpen? "block w-full text-white outline-none h-[20px] text-sm cursor-pointer":"hidden md:block w-[200px] outline-none text-white h-[20px] text-sm cursor-pointer" }
+                        />
+                    </form>
 
-                    {/* <div>
-                        <LocateFixed size={15} className="text-white "/>
-                    </div> */}
+                    
                 </div>
             </section>
         </header>
