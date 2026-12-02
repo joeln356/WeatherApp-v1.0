@@ -1,9 +1,9 @@
 "use client"
+
 type Props = {
     onCelcius: () => void;
     onFahrenheit: () => void;
     isCelcius: boolean
-
 }
 
 import{CloudSun, Search} from "./Icones"
@@ -15,9 +15,13 @@ export default function Header({onCelcius, isCelcius, onFahrenheit}: Props){
     
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [pageWidth, setPageWidth] = useState(0)
-    const [isWidthMaior, setisWidthMaior] = useState(false)
+    const [isWidthMaior, setIsWidthMaior] = useState(false)
 
     const searchRef = useRef<HTMLDivElement>(null)
+
+    const CelciusTrueStyle = 'text-[11px] bg-white px-[10px] rounded-2xl cursor-pointer'
+
+    const FahrenheitTrueStyle = 'text-[11px] px-[10px] rounded-2xl cursor-pointer text-(--cor-borda) hover:text-white'
 
     useEffect(()=>{
         setPageWidth(window.innerWidth)
@@ -31,15 +35,6 @@ export default function Header({onCelcius, isCelcius, onFahrenheit}: Props){
         }
     }, [])
 
-    function layoutWidth(){
-        
-        if(pageWidth <= 768){
-            return setIsSearchOpen(!isSearchOpen)
-        }else{
-            return setisWidthMaior(!isWidthMaior)
-        }
-    }
-
     useEffect(()=>{
         function handleClickOutside(event : PointerEvent){
             if(
@@ -47,9 +42,8 @@ export default function Header({onCelcius, isCelcius, onFahrenheit}: Props){
                 !searchRef.current.contains(event.target as Node)
             ){
                 setIsSearchOpen(false)
-                setisWidthMaior(false)
+                setIsWidthMaior(false)
             }
-            
         }
         document.addEventListener("pointerdown", handleClickOutside)
         return ()=>{
@@ -89,14 +83,17 @@ export default function Header({onCelcius, isCelcius, onFahrenheit}: Props){
 
                 {/* °C & °F  */}
                 <div className={ isSearchOpen? "opacity-0 invisible max-w-0":"flex justify-center items-center border rounded-3xl border-(--cor-borda) p-[6px] overflow-hidden "}>
-                    <button onClick={()=>onCelcius()} className={isCelcius ? "text-[11px] bg-white px-[10px] rounded-2xl cursor-pointer" : "text-[11px] px-[10px] rounded-2xl cursor-pointer text-(--cor-borda) hover:text-white"}>°C</button>
+                    <button onClick={()=>onCelcius()} className={isCelcius ? `${CelciusTrueStyle}` : `${FahrenheitTrueStyle}`}>°C</button>
 
-                    <button onClick={()=>onFahrenheit()} className={isCelcius ? "text-[11px] px-[10px] rounded-2xl cursor-pointer text-(--cor-borda) hover:text-white" : "text-[11px] bg-white px-[10px] rounded-2xl cursor-pointer" }>°F</button>
+                    <button onClick={()=>onFahrenheit()} className={isCelcius ? `${FahrenheitTrueStyle}` : `${CelciusTrueStyle}`}>°F</button>
                 </div>
 
                 <div className={isWidthMaior? "border rounded-3xl flex items-center  border-(--cor-borda) p-[10px] gap-[6px] w-full flex-1  md:w-[350px] duration-400": "border rounded-3xl flex items-center border-(--cor-borda) p-[10px] gap-[6px] w-full flex-1 md:w-[250px] duration-400 cursor-pointer"} ref={searchRef}>
 
-                    <label htmlFor="Search" onClick={layoutWidth}  >
+                    <label htmlFor="Search" onClick={()=>
+                        pageWidth <= 768
+                            ? setIsSearchOpen(!isSearchOpen)
+                            : setIsWidthMaior(!isWidthMaior)}>
                         <Search size={15} className="text-white cursor-pointer"/>
                     </label>
 
@@ -106,7 +103,7 @@ export default function Header({onCelcius, isCelcius, onFahrenheit}: Props){
                             id="Search"
                             name="City"
                             placeholder={isWidthMaior? "Search a city":""}
-                            onClick={()=>setisWidthMaior(true)}
+                            onClick={()=>setIsWidthMaior(true)}
                             className={isSearchOpen? "block w-full text-white outline-none h-[20px] text-sm cursor-pointer":"hidden md:block w-[200px] outline-none text-white h-[20px] text-sm cursor-pointer" }
                         />
                     </form>

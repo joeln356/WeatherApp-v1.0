@@ -24,13 +24,11 @@ import{Navigation,
       Wind,
       Compass,
       Clock,
-      Sunrise,
       Droplets,
       Eye,
-      Gauge,
       Thermometer
     } from "./components/Icones"
-import { log } from 'console';
+
 
 export default function Home() {
 
@@ -73,10 +71,6 @@ export default function Home() {
 
   const todayIndex = agora.getDay();
 
-  // const days = Array.from({ length: 7 }, (_, index) => {
-  //   return week[(todayIndex + index) % 7];
-  // });
-
   const [isCelcius, setCelcius] = useState(true)
   const [city, setCity] = useState('None')
   const [country, setCountry] = useState('None')
@@ -112,13 +106,6 @@ export default function Home() {
     weather : { 
       icon: string
     }[]
-  }
-
-  function handleCelcius(){
-    setCelcius(true)
-  }
-  function handleFahrenheit(){
-    setCelcius(false)
   }
 
   function getWeatherIcon(code: string) {
@@ -266,6 +253,8 @@ useEffect(() => {
     setDew(Math.round(calculatedDewPoint(temp, humidity)))
   }, [temp, humidity])
     
+
+  
   const weatherDetails = [
     {
         descricao: 'SW',
@@ -303,8 +292,8 @@ const style = 'text-[0.75rem] lg:text-[0.8rem] tracking-widest text-(--cor-borda
 
   return (
       <>
-        <Header onCelcius = {handleCelcius}
-                onFahrenheit = {handleFahrenheit}
+        <Header onCelcius = {()=> setCelcius(true)}
+                onFahrenheit = {()=> setCelcius(false)}
                 isCelcius = {isCelcius}
         />
         <main className="  px-[30px] md:px-[40px] lg:px-[65px] ">
