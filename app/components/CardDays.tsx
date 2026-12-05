@@ -6,12 +6,21 @@ type Props = {
     temp: number
     icone: LucideIcon
     date: string
+    main: string
     
 }
 
 
 
-export default function CardDays({style, day, temp, icone: Icone, date} :Props){
+export default function CardDays(
+    {
+        style
+        ,day
+        ,temp
+        ,icone: Icone
+        ,date
+        ,main
+    } :Props){
 
     return(
         <section  className="border border-transparent border-b-(--cor-borda) pb-[5px]  mt-[10px] flex justify-between items-center">
@@ -23,10 +32,12 @@ export default function CardDays({style, day, temp, icone: Icone, date} :Props){
                 <div className={`${style} mb-[10px]`}>
                     <Icone/>
                 </div>
-                <div className={`${style} mb-[10px]`}>{temp}°</div>
+                {/* <div className={`${style} mb-[10px]`}>{temp}°</div> */}
             </div>
             <div className={`${style}`}>
-                8% rain
+                {main ==='Clouds'? "Cloudy":
+                main === 'Thunderstorm' ? 'Storm':
+                main}
             </div>
         </section>
     )
