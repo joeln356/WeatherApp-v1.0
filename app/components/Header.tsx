@@ -4,13 +4,17 @@ type Props = {
     onCelcius: () => void;
     onFahrenheit: () => void;
     isCelcius: boolean
+    onSelectPlace: (place: Place) => void;
 }
 
 import{CloudSun, Search} from "./Icones"
+
+import CitySearch from "./CitySearch"
+import type { Place } from "../lib/geocoding"
 import { useState, useRef, useEffect, } from "react"
 
 
-export default function Header({onCelcius, isCelcius, onFahrenheit}: Props){
+export default function Header({onCelcius, isCelcius, onFahrenheit, onSelectPlace}: Props){
     
     
     const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -51,15 +55,8 @@ export default function Header({onCelcius, isCelcius, onFahrenheit}: Props){
         }
     }, [])
 
-    function handleSubmit(e : any){
-        e.preventDefault();
-    
-        const formData = new FormData(e.target);
-        let cidade = formData.get("City")
-        console.log(cidade)
-    }
     return(
-        <header className="flex  justify-between items-center p-[30px] md:px-[40px] lg:px-[65px] fixed w-full">
+        <header className="flex  justify-between items-center p-[30px] md:px-[40px] lg:px-[65px] fixed w-full z-50">
 
             {/* logo (left-side) */}
             <a href="/" className={isSearchOpen? "opacity-0 invisible max-w-0": "overflow-hidden transition-all duration-600  flex justify-center items-center space-x-[5px]"} >
@@ -79,16 +76,16 @@ export default function Header({onCelcius, isCelcius, onFahrenheit}: Props){
             </a>
 
             {/* right-side of header */}
-            <section className={isSearchOpen? "flex justify-center items-center gap-[10px] w-full overflow-hidden transition-all duration-600 ": "flex justify-center items-center gap-[10px]"}>
+            <section className={isSearchOpen? "flex justify-center items-center gap-[10px] w-full transition-all duration-600 ": "flex justify-center items-center gap-[10px]"}>
 
                 {/* °C & °F  */}
-                <div className={ isSearchOpen? "opacity-0 invisible max-w-0":"flex justify-center items-center border rounded-3xl border-(--cor-borda) p-[6px] overflow-hidden "}>
+                <div className={ isSearchOpen? "opacity-0 invisible max-w-0":"glass flex justify-center items-center rounded-3xl p-[6px] overflow-hidden "}>
                     <button onClick={()=>onCelcius()} className={isCelcius ? `${CelciusTrueStyle}` : `${FahrenheitTrueStyle}`}>°C</button>
 
                     <button onClick={()=>onFahrenheit()} className={isCelcius ? `${FahrenheitTrueStyle}` : `${CelciusTrueStyle}`}>°F</button>
                 </div>
 
-                <div className={isWidthMaior? "border rounded-3xl flex items-center  border-(--cor-borda) p-[10px] gap-[6px] w-full flex-1  md:w-[350px] duration-400": "border rounded-3xl flex items-center border-(--cor-borda) p-[10px] gap-[6px] w-full flex-1 md:w-[250px] duration-400 cursor-pointer"} ref={searchRef}>
+                <div className={isWidthMaior? "glass relative rounded-3xl flex items-center p-[10px] gap-[6px] w-full flex-1  md:w-[350px] duration-400": "glass relative rounded-3xl flex items-center p-[10px] gap-[6px] w-full flex-1 md:w-[250px] duration-400 cursor-pointer"} ref={searchRef}>
 
                     <label htmlFor="Search" onClick={()=>
                         pageWidth <= 768
@@ -97,18 +94,17 @@ export default function Header({onCelcius, isCelcius, onFahrenheit}: Props){
                         <Search size={15} className="text-white cursor-pointer"/>
                     </label>
 
-                    <form onSubmit={handleSubmit}>
-                        <input
-                            type="text"
-                            id="Search"
-                            name="City"
-                            placeholder={isWidthMaior? "Search a city":""}
-                            onClick={()=>setIsWidthMaior(true)}
-                            className={isSearchOpen? "block w-full text-white outline-none h-[20px] text-sm cursor-pointer":"hidden md:block w-[200px] outline-none text-white h-[20px] text-sm cursor-pointer" }
-                        />
-                    </form>
+                    <CitySearch
+                        showPlaceholder={isWidthMaior}
+                        mobileOpen={isSearchOpen}
+                        onFocusInput={()=>setIsWidthMaior(true)}
+                        onSelect={(place)=>{
+                            onSelectPlace(place)
+                            setIsSearchOpen(false)
+                            setIsWidthMaior(false)
+                        }}
+                    />
 
-                    
                 </div>
             </section>
         </header>

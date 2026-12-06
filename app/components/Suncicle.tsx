@@ -1,91 +1,70 @@
 import Title from './Title';
-import {useState, useEffect} from 'react';
-import {Sunrise, Sun } from 'lucide-react';
-type coordenadas = {
-    latitude:number;
-    longitude:number;
-    hora: Date
+import {Sunrise, Sun, Moon } from './Icones';
+import { getCelestial, type SunTimes } from '../lib/sun';
+
+type Props = {
+    sun: SunTimes
+    now: number // epoch ms
 }
 
-export default function Suncicle({latitude, longitude, hora}: coordenadas){
+// Same quadratic arc as before, expressed in a 300x100 box so it scales with the container.
+const ARC = { y0: 80, y1: -20 }
+const arcY = (t: number) => (1 - t) ** 2 * ARC.y0 + 2 * (1 - t) * t * ARC.y1 + t ** 2 * ARC.y0
 
-    const endpoint = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&daily=sunrise,sunset`
+function formatHour(time: string){
+    const [hours, minutes] = time.split(":").map(Number)
+    return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours >= 12 ? "PM":"AM"}`;
+}
 
-    const[sunRise, setSunRise]= useState<string | null>(null)
-    const[sunSet, setSunSet]= useState<string | null>(null)
+export default function Suncicle({ sun, now }: Props){
 
-    useEffect(()=>{
-        fetch(endpoint)
-        .then(response => response.json())
-        .then( data=>{
-            
-            setSunRise(data.daily.sunrise[0].split('T')[1])
-            setSunSet(data.daily.sunset[0].split('T')[1])
-        })
-    }, [endpoint])
+    // Position comes from the real sunrise/sunset timestamps (UTC), so it follows the
+    // selected city's day, not the viewer's device clock.
+    const { isDay, progress } = getCelestial(now, sun)
 
-    function formatHour(time: string){
-        const [hours, minutes] = time.split(":").map(Number)
-        return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours >= 12 ? "PM":"AM"}`;
-    }
+    // The sun stays at the end of its arc after sunset, the moon waits at the start before moonrise:
+    // they swap at the horizon (moonrise on the sunrise side, like in the real sky).
+    const sunT = isDay ? progress : 1
+    const moonT = isDay ? 0 : progress
 
-    function sunPosition(){
-               
-        let sunRiseTime = sunRise?.split(":")
-        let sunSetTime = sunSet?.split(":")
-
-        let currentHour = hora.getHours()
-        let currentMinutes = hora.getMinutes()
-        let sunRiseHour = 0
-        let sunRiseMinutes = 0
-        let sunSetHour = 0
-        let sunSetMinutes = 0
-
-        if(sunRiseTime){
-            sunRiseHour = Number(sunRiseTime[0])
-            sunRiseMinutes = Number(sunRiseTime[1])
-        }
-
-        if(sunSetTime){
-            sunSetHour = Number(sunSetTime[0])
-            sunSetMinutes = Number(sunSetTime[1])
-        }
-
-        let currentTimeInMinutes = (currentHour * 60) + currentMinutes
-        let sunRiseInMinutes = (sunRiseHour * 60) + sunRiseMinutes
-        let sunSetinMinutes = (sunSetHour * 60) + sunSetMinutes
-
-        let position = ((currentTimeInMinutes - sunRiseInMinutes) / (sunSetinMinutes - sunRiseInMinutes))*100
-        
-        return position
-    }
-
-    let position = sunPosition()
-    const x = position / 100;
-    const y = Math.sqrt(1 - (x * 2 - 1) ** 2);
+    const bodyStyle = (t: number, visible: boolean) => ({
+        left: `calc(15px + (100% - 30px) * ${t})`,
+        top: `${arcY(t)}%`,
+        transform: 'translate(-50%, -50%)',
+        opacity: visible ? 1 : 0,
+        // position glides while visible, but jumps while hidden so nothing sweeps across the sky
+        transition: visible ? 'left 1s linear, top 1s linear, opacity 1.5s ease' : 'opacity 1.5s ease',
+    })
 
     return(
-        <main className="border rounded-3xl p-[25px] ">
+        <main className="glass rounded-3xl p-[25px] ">
             <Title subTitle='Daylight' title='Sun cycle' icone={Sunrise}/>
             <main className="flex justify-between items-center ">
                 <div className='flex flex-col'>
                     <span className='text-[0.75rem] lg:text-[0.8rem] tracking-widest text-(--cor-borda) mb-[10px]'>Sunrise</span>
-                    <span className='text-white font-bold'>{sunRise !== null && <p>{formatHour(sunRise)}</p>}</span>
+                    <span className='text-white font-bold'><p>{formatHour(sun.sunriseLabel)}</p></span>
                 </div>
                 <div className=' relative h-28  w-[45%] md:w-[60%] overflow-hidden'>
 
-                    <div className="absolute left-[0%] right-[0%] top-[2rem] h-36 rounded-[50%] border-t-2  border-(--cor-amarelo-sol)"/>
-                    
-                    <Sun className="absolute   text-(--cor-amarelo-sol)"
-                        // style={{left:`${position}%`}}
-                        style={{offsetPath: "path('M 0 100 Q 150 0 300 100')",
-                                offsetDistance: `40%`,}}
-                        size={30}
-                    />
+                    <svg className="absolute inset-y-0 left-[15px] right-[15px] h-full w-[calc(100%-30px)]" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true">
+                        <line x1="0" y1={ARC.y0} x2="300" y2={ARC.y0} stroke="var(--cor-borda)" strokeOpacity="0.35" strokeWidth="1" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
+                        <path
+                            d={`M 0 ${ARC.y0} Q 150 ${ARC.y1} 300 ${ARC.y0}`}
+                            fill="none"
+                            stroke="var(--cor-amarelo-sol)"
+                            strokeOpacity={isDay ? 1 : 0.35}
+                            strokeWidth="2"
+                            vectorEffect="non-scaling-stroke"
+                            style={{ transition: 'stroke-opacity 1.5s ease' }}
+                        />
+                    </svg>
+
+                    <Sun className="absolute text-(--cor-amarelo-sol)" size={30} style={bodyStyle(sunT, isDay)} aria-label="Sun position" />
+                    <Moon className="absolute text-white fill-white/80" size={26} style={bodyStyle(moonT, !isDay)} aria-label="Moon position" />
                 </div>
                 <div className='text-right'>
                     <span className='text-[0.75rem] lg:text-[0.8rem] tracking-widest text-(--cor-borda) mb-[10px]'>Sunset</span>
-                    <span className='text-white font-bold'>{sunSet !== null && <p>{formatHour(sunSet)}</p>}</span>
+                    <span className='text-white font-bold'><p>{formatHour(sun.sunsetLabel)}</p></span>
                 </div>
             </main>
         </main>

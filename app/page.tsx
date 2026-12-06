@@ -1,6 +1,7 @@
 "use client"
 
-import {useState, useEffect} from 'react';
+import {useState, useEffect, useMemo, useRef} from 'react';
+import { ToastContainer, toast } from 'react-toastify';
 
 import Header from "./components/Header";
 import Suncicle from "./components/Suncicle";
@@ -8,168 +9,52 @@ import Title from "./components/Title";
 import CardDays from './components/CardDays';
 import HourlyForcast from './components/HourlyForcarst';
 import WeatherDetails from './components/WeatherDetails';
+import SavedCities from './components/SavedCities';
+import LocalRadar from './components/LocalRadar';
+import LoadingScreen from './components/LoadingScreen';
+import WeatherBackground from './components/WeatherBackground';
+import { getWeatherIcon } from './components/AnimatedWeatherIcon';
+
+import { fetchJson } from './lib/http';
+import type { GeoLocation, Place } from './lib/geocoding';
+import { getCelestial, type SunTimes } from './lib/sun';
+import {
+  buildForecastUrl,
+  degToCompass,
+  isOpenMeteoResponse,
+  parseWeather,
+  type DailyForcast,
+  type HourlyForecast,
+} from './lib/weather';
+import { useNow } from './hooks/useNow';
+import { useSavedCities, MAX_SAVED_CITIES } from './hooks/useSavedCities';
+
+import 'react-toastify/dist/ReactToastify.css';
 
 import{Navigation,
       Sun,
       CloudSun,
-      CloudMoon,
-      Moon,
-      Cloud,
-      Cloudy,
       CloudRainWind,
-      CloudLightning,
-      CloudSunRain, 
-      CloudMoonRain,
-      Snowflake,
       Wind,
       Compass,
       Clock,
       Droplets,
       Eye,
-      Thermometer
+      Thermometer,
+      Heart,
+      LoaderCircle
     } from "./components/Icones"
-
-// ---------- Open-Meteo: types, WMO helpers ----------
-
-// Shape of the Open-Meteo response for the variables requested below
-// (temperatures in °C, wind in m/s, visibility in metres)
-type OpenMeteoResponse = {
-  current: {
-    time: string
-    temperature_2m: number
-    apparent_temperature: number
-    relative_humidity_2m: number
-    dew_point_2m: number
-    is_day: number
-    weather_code: number
-    wind_speed_10m: number
-    visibility: number
-    uv_index: number | null
-  }
-  hourly: {
-    time: string[]
-    temperature_2m: number[]
-    weather_code: number[]
-    is_day: number[]
-    precipitation_probability: (number | null)[]
-  }
-  daily: {
-    time: string[]
-    weather_code: number[]
-    temperature_2m_max: number[]
-    temperature_2m_min: number[]
-    precipitation_probability_max: (number | null)[]
-  }
-}
-
-function isOpenMeteoResponse(data: any): data is OpenMeteoResponse {
-  const c = data?.current
-  const h = data?.hourly
-  const d = data?.daily
-  return (
-    !!c &&
-    typeof c.temperature_2m === 'number' &&
-    typeof c.apparent_temperature === 'number' &&
-    typeof c.relative_humidity_2m === 'number' &&
-    typeof c.dew_point_2m === 'number' &&
-    typeof c.weather_code === 'number' &&
-    typeof c.wind_speed_10m === 'number' &&
-    typeof c.visibility === 'number' &&
-    Array.isArray(h?.time) &&
-    Array.isArray(h?.temperature_2m) &&
-    Array.isArray(h?.weather_code) &&
-    Array.isArray(h?.is_day) &&
-    Array.isArray(d?.time) && d.time.length > 0 &&
-    Array.isArray(d?.weather_code) &&
-    Array.isArray(d?.temperature_2m_max) &&
-    Array.isArray(d?.temperature_2m_min) &&
-    Array.isArray(d?.precipitation_probability_max)
-  )
-}
-
-// WMO code -> label (main = short label, desc = description)
-const WMO_LABELS: Record<number, { main: string; desc: string }> = {
-  0:  { main: 'Clear',        desc: 'clear sky' },
-  1:  { main: 'Clear',        desc: 'mainly clear' },
-  2:  { main: 'Clouds',       desc: 'partly cloudy' },
-  3:  { main: 'Clouds',       desc: 'overcast' },
-  45: { main: 'Fog',          desc: 'fog' },
-  48: { main: 'Fog',          desc: 'rime fog' },
-  51: { main: 'Drizzle',      desc: 'light drizzle' },
-  53: { main: 'Drizzle',      desc: 'moderate drizzle' },
-  55: { main: 'Drizzle',      desc: 'dense drizzle' },
-  56: { main: 'Drizzle',      desc: 'light freezing drizzle' },
-  57: { main: 'Drizzle',      desc: 'dense freezing drizzle' },
-  61: { main: 'Rain',         desc: 'light rain' },
-  63: { main: 'Rain',         desc: 'moderate rain' },
-  65: { main: 'Rain',         desc: 'heavy rain' },
-  66: { main: 'Rain',         desc: 'light freezing rain' },
-  67: { main: 'Rain',         desc: 'heavy freezing rain' },
-  71: { main: 'Snow',         desc: 'light snow' },
-  73: { main: 'Snow',         desc: 'moderate snow' },
-  75: { main: 'Snow',         desc: 'heavy snow' },
-  77: { main: 'Snow',         desc: 'snow grains' },
-  80: { main: 'Showers',      desc: 'light rain showers' },
-  81: { main: 'Showers',      desc: 'moderate rain showers' },
-  82: { main: 'Showers',      desc: 'violent rain showers' },
-  85: { main: 'Snow',         desc: 'light snow showers' },
-  86: { main: 'Snow',         desc: 'heavy snow showers' },
-  95: { main: 'Thunderstorm', desc: 'thunderstorm' },
-  96: { main: 'Thunderstorm', desc: 'thunderstorm with slight hail' },
-  99: { main: 'Thunderstorm', desc: 'thunderstorm with heavy hail' },
-}
-
-function wmoLabel(code: number) {
-  return WMO_LABELS[code] ?? { main: 'Clouds', desc: 'unknown' }
-}
-
-// WMO code -> key of the `weathericones` object (same keys as before: '01d', '10n', ...)
-// Fog ('50x') is not in `weathericones`, so getWeatherIcon falls back to <Cloud />.
-function wmoToIconCode(code: number, isDay: boolean): string {
-  const s = isDay ? 'd' : 'n'
-
-  if (code === 0 || code === 1) return `01${s}`           // clear
-  if (code === 2) return `02${s}`                         // partly cloudy
-  if (code === 3) return `04${s}`                         // overcast
-  if (code === 45 || code === 48) return `50${s}`         // fog
-  if ([51, 56, 61, 66, 80].includes(code)) return `10${s}` // light rain / drizzle
-  if ([53, 55, 57, 63, 65, 67, 81, 82].includes(code)) return `09${s}` // moderate/heavy rain, showers
-  if ([71, 73, 75, 77, 85, 86].includes(code)) return `13${s}`         // snow
-  if ([95, 96, 99].includes(code)) return `11${s}`        // thunderstorm
-
-  return `04${s}`
-}
 
 const toF = (c: number) => (c * 9) / 5 + 32
 const msToMph = (ms: number) => ms * 2.236936
 
+// Used only if the IP lookup fails, so the app never gets stuck on the loading screen.
+const FALLBACK_LOCATION: GeoLocation = { name: 'São Paulo', country: 'Brazil', latitude: -23.5505, longitude: -46.6333 }
+
+type IpLocation = { latitude?: unknown; longitude?: unknown; regionName?: unknown; cityName?: unknown; countryName?: unknown }
+
 export default function Home() {
 
-  const weathericones = {
-    '01d': Sun,
-    '01n': Moon,
-
-    '02d': CloudSun,
-    '02n': CloudMoon,
-
-    '03d': CloudSun,
-    '03n': CloudMoon,
-
-    '04d': Cloudy,
-    '04n': Cloudy,
-
-    '09d': CloudRainWind,
-    '09n': CloudRainWind,
-
-    '10d': CloudSunRain,
-    '10n': CloudMoonRain,
-    
-    '11d': CloudLightning,
-    '11n': CloudLightning,
-
-    '13d': Snowflake,
-    '13n': Snowflake,
-  }
   const week = [
     "Sun",
     "Mon",
@@ -180,14 +65,23 @@ export default function Home() {
     "Sat"
   ];
 
-  const agora = new Date();
+  const now = useNow(60_000)
 
   const [isCelcius, setCelcius] = useState(true)
-  const [city, setCity] = useState('None')
-  const [country, setCountry] = useState('None')
+  // `target` is the place being loaded; city/country/lat/lon only change together with the
+  // weather data, so the screen never shows a new city with the old city's weather.
+  const [target, setTarget] = useState<GeoLocation | null>(null)
+  const [initialStatus, setInitialStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [attempt, setAttempt] = useState(0)
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const hasLoadedRef = useRef(false)
+
+  const [city, setCity] = useState<string>('')
+  const [country, setCountry] = useState('')
   const [lat, setLat] = useState<number>(-23.5505)
   const [lon, setLon] = useState<number>(-46.6333)
   const [iconCode, setIconCode] = useState('01d')
+  const [weatherCode, setWeatherCode] = useState<number>(0)
   // Unit-dependent values are stored as received (°C, m/s) and converted at render,
   // so toggling °C/°F never needs a new request nor leaves mixed units on screen.
   const [tempC, setTempC] = useState<number>(0)
@@ -196,55 +90,46 @@ export default function Home() {
   const [feelsLikeC, setFeelsLikeC] = useState<number>(0)
   const [dewC, setDewC] = useState<number>(0)
   const [WSms, setWSms] = useState<number>(0)
+  const [windDir, setWindDir] = useState<number>(0)
+  const [cloudCover, setCloudCover] = useState<number>(0)
+  const [precipitation, setPrecipitation] = useState<number>(0)
   const [desc, setDesc] = useState('None')
   const [humidity, setHumidity] = useState(0)
   const [uv, setUV] = useState<number>(0)
   const [visibility, setVisibility] = useState<number>(0)
-  const [locationLoaded, setLocationLoaded] = useState(false);
+  const [timezone, setTimezone] = useState('UTC')
+  const [sun, setSun] = useState<SunTimes | null>(null)
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
   const [hourlyForcast, setHourlyForcast] = useState<HourlyForecast[]>([])
   const [dailyForcast, setDailyForcast] = useState<DailyForcast[]>([])
   const [rainProbability, setRainProbability] = useState(0)
 
-  type HourlyForecast = {
-    dt_txt: string
-    dt : number
-    main : { temp : number }
-    pop: number | null
-    weather : { 
-      icon: string
-      ,main: string
-    }[]
-  }
-  type DailyForcast = {
-    dt_txt: string
-    dt : number
-    main : { temp : number, temp_min : number }
-    weather : { 
-      icon: string
-      ,main: string
-    }[]
-  }
+  const { cities: savedCities, isSaved, add: addCity, remove: removeCity } = useSavedCities()
 
-  function getWeatherIcon(code: string) {
-    return code in weathericones
-        ? weathericones[code as keyof typeof weathericones]
-        : Cloud
-  }
   const WeatherIcon = getWeatherIcon(iconCode)
 
-  // CurrentLocation data
+  // CurrentLocation data (initial location only)
   useEffect(()=>{
-    fetch('https://free.freeipapi.com/api/v1/json')
-    .then( responnse => responnse.json())
-    .then( data => {
+    const controller = new AbortController()
 
-      setLon(data.longitude)
-      setLat(data.latitude)
-      setCity(data.regionName)
-      setCountry(data.countryName)
-      
-      setLocationLoaded(true);
+    fetchJson<IpLocation>('https://free.freeipapi.com/api/v1/json', controller.signal, 8000)
+    .then( data => {
+      if (typeof data.latitude !== 'number' || typeof data.longitude !== 'number') throw new Error('Unexpected location response')
+
+      setTarget({
+        name: String(data.regionName || data.cityName || 'Unknown location'),
+        country: String(data.countryName ?? ''),
+        latitude: data.latitude,
+        longitude: data.longitude,
+      })
     })
+    .catch( error => {
+      if (controller.signal.aborted) return
+      console.error('Failed to detect location, using fallback:', error)
+      setTarget(FALLBACK_LOCATION)
+    })
+
+    return () => controller.abort()
   },[])
 
   const speedUnit = isCelcius? "m/s" : "mph"
@@ -258,85 +143,101 @@ export default function Home() {
   const dew = Math.round(convertTemp(dewC))
   const WS = Math.round((isCelcius ? WSms : msToMph(WSms)) * 10) / 10
 
-  // Open-Meteo: one request for current + hourly + daily
+  // Open-Meteo: one request for current + hourly + daily (+ sunrise/sunset).
+  // Runs when the selected place changes - never on typing, never on unit toggles.
   useEffect(() => {
-    if (!locationLoaded) return;
+    if (!target) return;
 
     const controller = new AbortController()
+    setIsRefreshing(true)
 
-    const params = new URLSearchParams({
-      latitude: String(lat),
-      longitude: String(lon),
-      current: 'temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,is_day,weather_code,wind_speed_10m,visibility,uv_index',
-      hourly: 'temperature_2m,weather_code,is_day,precipitation_probability',
-      daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
-      wind_speed_unit: 'ms',
-      timezone: 'auto',
-      forecast_days: '6',   // today + 5 days
-      forecast_hours: '24', // next 24 hours, starting at the current hour
-    })
-
-    async function loadWeather() {
-      try {
-        const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`, { signal: controller.signal })
-        if (!response.ok) throw new Error(`Open-Meteo HTTP ${response.status}`)
-
-        const data: unknown = await response.json()
+    fetchJson<unknown>(buildForecastUrl(target.latitude, target.longitude), controller.signal)
+      .then(data => {
         if (!isOpenMeteoResponse(data)) throw new Error('Unexpected Open-Meteo response')
+        const w = parseWeather(data)
+        if (controller.signal.aborted) return // a newer selection superseded this response
 
-        const { current: c, hourly: h, daily: d } = data
-        const label = wmoLabel(c.weather_code)
+        // commit everything together
+        setCity(target.name)
+        setCountry(target.country)
+        setLat(target.latitude)
+        setLon(target.longitude)
 
-        // current conditions
-        setTempC(c.temperature_2m)
-        setFeelsLikeC(c.apparent_temperature)
-        setDewC(c.dew_point_2m)
-        setMaxTempC(d.temperature_2m_max[0])
-        setMinTempC(d.temperature_2m_min[0])
-        setIconCode(wmoToIconCode(c.weather_code, c.is_day === 1))
-        setDesc(label.desc)
-        setWSms(c.wind_speed_10m)
-        setHumidity(c.relative_humidity_2m)
-        setVisibility(c.visibility)
-        setUV(c.uv_index != null ? Math.round(c.uv_index * 10) / 10 : 0)
-        setRainProbability(d.precipitation_probability_max[0] ?? 0)
+        setTempC(w.tempC)
+        setFeelsLikeC(w.feelsLikeC)
+        setDewC(w.dewC)
+        setMaxTempC(w.maxTempC)
+        setMinTempC(w.minTempC)
+        setIconCode(w.iconCode)
+        setWeatherCode(w.weatherCode)
+        setDesc(w.desc)
+        setWSms(w.WSms)
+        setWindDir(w.windDir)
+        setCloudCover(w.cloudCover)
+        setPrecipitation(w.precipitation)
+        setHumidity(w.humidity)
+        setVisibility(w.visibility)
+        setUV(w.uv)
+        setRainProbability(w.rainProbability)
+        setTimezone(w.timezone)
+        setSun(w.sun)
+        setHourlyForcast(w.hourly)
+        setDailyForcast(w.daily)
+        setUpdatedAt(new Date())
 
-        // hourly: next 24 hours (same shape the components already consume)
-        setHourlyForcast(
-          h.time.slice(0, 24).map((t, i) => ({
-            dt_txt: t.replace('T', ' '),
-            dt: Math.floor(new Date(t).getTime() / 1000),
-            main: { temp: h.temperature_2m[i] },
-            pop: h.precipitation_probability?.[i] ?? null,
-            weather: [{
-              icon: wmoToIconCode(h.weather_code[i], h.is_day[i] === 1),
-              main: wmoLabel(h.weather_code[i]).main,
-            }],
-          }))
-        )
-
-        // daily: tomorrow + 4 more days (index 0 is today)
-        setDailyForcast(
-          d.time.slice(1, 6).map((date, i) => ({
-            dt_txt: `${date} 00:00:00`,
-            dt: Math.floor(new Date(`${date}T00:00:00`).getTime() / 1000),
-            main: { temp: d.temperature_2m_max[i + 1], temp_min: d.temperature_2m_min[i + 1] },
-            weather: [{
-              icon: wmoToIconCode(d.weather_code[i + 1], true),
-              main: wmoLabel(d.weather_code[i + 1]).main,
-            }],
-          }))
-        )
-      } catch (error) {
-        if (controller.signal.aborted) return // unmounted or coordinates changed
+        hasLoadedRef.current = true
+        setInitialStatus('ready')
+        setIsRefreshing(false)
+      })
+      .catch(error => {
+        if (controller.signal.aborted) return // unmounted or replaced by a newer request
         console.error('Failed to load weather data:', error)
-      }
-    }
+        setIsRefreshing(false)
 
-    loadWeather()
+        if (hasLoadedRef.current) {
+          toast.error(`Couldn't load the weather for ${target.name}. Showing the previous city.`, {position: "bottom-right"})
+        } else {
+          setInitialStatus('error')
+        }
+      })
 
     return () => controller.abort()
-  }, [locationLoaded, lat, lon]);
+  }, [target, attempt]);
+
+  function handleRetry() {
+    setInitialStatus('loading')
+    setAttempt(a => a + 1)
+  }
+
+  // Explicit selection only (suggestion click / saved city)
+  function handleSelectLocation(location: GeoLocation) {
+    if (Math.abs(location.latitude - lat) < 1e-4 && Math.abs(location.longitude - lon) < 1e-4 && city) return
+    setTarget({ name: location.name, country: location.country, latitude: location.latitude, longitude: location.longitude })
+  }
+
+  function handleSelectPlace(place: Place) {
+    handleSelectLocation(place)
+  }
+
+  const currentLocation: GeoLocation = { name: city, country, latitude: lat, longitude: lon }
+  const currentIsSaved = isSaved(currentLocation)
+
+  function handleToggleSave() {
+    if (currentIsSaved) {
+      removeCity(currentLocation)
+      toast.info(`${city} removed from saved cities`, {position: "bottom-right"})
+      return
+    }
+    const result = addCity(currentLocation)
+    if (result === 'limit') toast.warning(`You can save up to ${MAX_SAVED_CITIES} cities. Remove one to save ${city}.`, {position: "bottom-right"})
+    else if (result === 'added') toast.success(`${city} saved`, {position: "bottom-right"})
+  }
+
+  // Sun/moon state for the selected city (real sunrise/sunset timestamps)
+  const celestial = useMemo(
+    () => sun ? getCelestial(now, sun) : { isDay: true, progress: 0.5, twilight: 0 },
+    [now, sun]
+  )
 
   function formatHour(time: string) {
     const [, hour] = time.split(" ")
@@ -404,10 +305,12 @@ export default function Home() {
     
     return "Rain expected";
   }
+
+  const windCompass = degToCompass(windDir)
   
   const weatherDetails = [
     {
-        descricao: 'SW',
+        descricao: windCompass,
         icone: Wind,
         name: 'Wind',
         state: `${WS} ${speedUnit}`
@@ -448,26 +351,51 @@ export default function Home() {
     }
 ];
 
-const style = 'text-[0.75rem] lg:text-[0.8rem] tracking-widest text-(--cor-borda) capitalize' //Small gray later
+  const style = 'text-[0.75rem] lg:text-[0.8rem] tracking-widest text-(--cor-borda) capitalize' //Small gray later
+
+  const ready = initialStatus === 'ready'
+  // Localized loading state for city changes: dim + pulse the data, never the whole screen
+  const loadingClass = `transition-opacity duration-300 ${ready && isRefreshing ? 'opacity-50 animate-pulse' : ''}`
 
   return (
       <>
+        <WeatherBackground
+          weatherCode={weatherCode}
+          isDay={celestial.isDay}
+          progress={celestial.progress}
+          twilight={celestial.twilight}
+        />
+        <LoadingScreen status={initialStatus === 'ready' ? 'done' : initialStatus} onRetry={handleRetry} />
+        <ToastContainer/>
+
+        <div className={ready ? '' : 'invisible'}>
         <Header onCelcius = {()=> setCelcius(true)}
                 onFahrenheit = {()=> setCelcius(false)}
                 isCelcius = {isCelcius}
+                onSelectPlace = {handleSelectPlace}
         />
-        <main className="  px-[30px] md:px-[40px] lg:px-[65px] ">
+        <main className={`px-[30px] md:px-[40px] lg:px-[65px] ${ready ? 'app-enter' : ''}`}>
           <div className=" mt-[80px]">
-            <section className="min-h-[calc(100vh-83px)]  space-y-[25px] flex flex-col justify-center">
+            <section className="min-h-[calc(100vh-83px)]  space-y-[25px] flex flex-col justify-center hero-shadow">
               <header>
                 <h1 className="flex items-center gap-[5px]">
                   <Navigation size={14} className="text-(--cor-amarelo-sol)"/>
                   <address className="text-[0.8125rem] lg:text-[1rem] text-(--cor-borda)">
                     {city}, {country}
                   </address>
+                  <button
+                    onClick={handleToggleSave}
+                    aria-pressed={currentIsSaved}
+                    aria-label={currentIsSaved ? `Remove ${city} from saved cities` : `Save ${city}`}
+                    title={currentIsSaved ? 'Saved — click to remove' : savedCities.length >= MAX_SAVED_CITIES ? `Limit of ${MAX_SAVED_CITIES} saved cities reached` : 'Save this city'}
+                    className="ml-[6px] cursor-pointer rounded-full p-[5px] hover:bg-white/10"
+                  >
+                    <Heart size={16} className={currentIsSaved ? 'fill-(--cor-amarelo-sol) text-(--cor-amarelo-sol)' : 'text-(--cor-borda)'} />
+                  </button>
+                  {ready && isRefreshing && <LoaderCircle size={14} className="animate-spin text-(--cor-borda)" aria-label="Updating weather" />}
                 </h1>
               </header>
-              <main className="flex flex-col lg:flex-row lg:items-end lg:gap-[50px] space-y-[20px] lg:space-y-0">
+              <main className={`flex flex-col lg:flex-row lg:items-end lg:gap-[50px] space-y-[20px] lg:space-y-0 ${loadingClass}`}>
                 <section className="flex items-center gap-[15px]  ">
                   <WeatherIcon
                     size={100}
@@ -495,13 +423,13 @@ const style = 'text-[0.75rem] lg:text-[0.8rem] tracking-widest text-(--cor-borda
                 <div className="flex justify-between mt-[35px]">
                   <section className="text-[0.8125rem] lg:text-[1rem] text-(--cor-borda) flex flex-wrap space-x-[30px]">
                     <span >
-                    {WS} {speedUnit} SW
+                    {WS} {speedUnit} {windCompass}
                     </span>
                     <span>
                       {humidity}% humidity
                     </span>
                     <span>Updated {
-                        agora.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+                        updatedAt?.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
                       }</span>
                   </section>
                 </div>
@@ -509,16 +437,25 @@ const style = 'text-[0.75rem] lg:text-[0.8rem] tracking-widest text-(--cor-borda
             </section>
           </div>
 
-          <section>
+          <SavedCities
+            cities={savedCities}
+            active={currentLocation}
+            onSelect={handleSelectLocation}
+            onRemove={removeCity}
+            convertTemp={convertTemp}
+            style={style}
+          />
+
+          <section className="mt-[30px]">
             <header>
               <span className="text-(--cor-amarelo-sol) text-[0.75rem] lg:text-[0.8rem] font-bold tracking-widest" >YOUR FORECAST</span>
               <h1 className="text-white font-bold text-[1.5rem] lg:text-[2.5rem] font-(family-name:--font-space-grotesk)">The next few hours</h1>
             </header>
             
             <section className="grid lg:grid-cols-[1.5fr_1fr] md:grid-cols-[1fr_1fr] gap-[25px] mt-[30px]">
-              <section className="border rounded-3xl p-[25px] min-w-0">
+              <section className="glass rounded-3xl p-[25px] min-w-0">
                 <Title subTitle= "Next 24 Hours" title = "Hourly forecast" icone={Clock} />
-                <main className='mt-[45px] flex w-full min-w-0 overflow-x-auto border divide-x border-(--cor-borda) divide-(--cor-borda) scrollbar-thin'>
+                <main className={`mt-[45px] flex w-full min-w-0 overflow-x-auto border divide-x border-(--cor-borda) divide-(--cor-borda) scrollbar-thin ${loadingClass}`}>
                       
                     {hourlyForcast.map((item, index) => {
                       const WeatherIcon = getWeatherIcon(item.weather[0].icon)
@@ -542,14 +479,14 @@ const style = 'text-[0.75rem] lg:text-[0.8rem] tracking-widest text-(--cor-borda
                
               </section>
 
-              <Suncicle latitude={lat} longitude={lon} hora={agora} />
+              {sun && <Suncicle sun={sun} now={now} />}
             </section>
           </section>
 
           <section className="grid lg:grid-cols-[1fr_2fr] gap-[25px] mt-[30px]">
-            <aside className="border rounded-3xl p-[25px]">
+            <aside className="glass rounded-3xl p-[25px]">
               <Title subTitle= "Plan ahead" title = "5-day forecast" icone={Compass}/>
-              <aside className='mt-[45px]'>
+              <aside className={`mt-[45px] ${loadingClass}`}>
                 {
                   dailyForcast
                     .map((item, index) =>{
@@ -573,9 +510,9 @@ const style = 'text-[0.75rem] lg:text-[0.8rem] tracking-widest text-(--cor-borda
               </aside>
             </aside>
 
-            <aside className="border rounded-3xl p-[25px]">
+            <aside className="glass rounded-3xl p-[25px]">
               <Title subTitle= "Atmosphere" title = "Weather details" icone={CloudSun}/>
-              <aside className='grid lg:grid-cols-2 gap-x-[25px]'>
+              <aside className={`grid lg:grid-cols-2 gap-x-[25px] ${loadingClass}`}>
                 {weatherDetails.map((detail) => (
                     <WeatherDetails
                         key={detail.name}
@@ -590,6 +527,7 @@ const style = 'text-[0.75rem] lg:text-[0.8rem] tracking-widest text-(--cor-borda
             </aside>
           </section>
         </main>
+        </div>
       </>
   );
 }

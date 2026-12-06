@@ -21,5 +21,11 @@ export {
     Droplets,
     Eye,
     Gauge,
-    Thermometer
+    Thermometer,
+    Heart,
+    X,
+    Play,
+    Pause,
+    LoaderCircle,
+    Radar
 } from "lucide-react";
