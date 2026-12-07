@@ -10,7 +10,6 @@ import CardDays from './components/CardDays';
 import HourlyForcast from './components/HourlyForcarst';
 import WeatherDetails from './components/WeatherDetails';
 import SavedCities from './components/SavedCities';
-import LocalRadar from './components/LocalRadar';
 import LoadingScreen from './components/LoadingScreen';
 import WeatherBackground from './components/WeatherBackground';
 import { getWeatherIcon } from './components/AnimatedWeatherIcon';
@@ -483,7 +482,7 @@ export default function Home() {
             </section>
           </section>
 
-          <section className="grid lg:grid-cols-[1fr_2fr] gap-[25px] mt-[30px]">
+          <section className="grid lg:grid-cols-[1fr_2fr] gap-[25px] mt-[30px] mb-[30px]">
             <aside className="glass rounded-3xl p-[25px]">
               <Title subTitle= "Plan ahead" title = "5-day forecast" icone={Compass}/>
               <aside className={`mt-[45px] ${loadingClass}`}>
