@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://joeln356.github.io/WeatherApp-v1.0/">
+  <a href="https://weather-app-v1-0-three.vercel.app/">
     <strong>Ver Demo →</strong>
   </a>
 </p>
